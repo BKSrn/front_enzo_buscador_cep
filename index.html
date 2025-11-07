@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Buscador de CEP</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f5f7fa;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 500px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 2em;
+            font-weight: 600;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 0.9em;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            color: #333;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: #2c3e50;
+            box-shadow: 0 0 0 3px rgba(44, 62, 80, 0.1);
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            background: #2c3e50;
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.3s ease;
+        }
+
+        button:hover {
+            background: #34495e;
+        }
+
+        button:active {
+            background: #1a252f;
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .result {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9ff;
+            border-radius: 10px;
+            border-left: 4px solid #2c3e50;
+            display: none;
+        }
+
+        .result.show {
+            display: block;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .result h3 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+            font-size: 1.2em;
+        }
+
+        .result-item {
+            margin-bottom: 10px;
+            display: flex;
+            gap: 8px;
+        }
+
+        .result-label {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .result-value {
+            color: #666;
+        }
+
+        .error {
+            background: #fee;
+            border-left-color: #e74c3c;
+            color: #c0392b;
+        }
+
+        .loading {
+            text-align: center;
+            color: #2c3e50;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #2c3e50;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .input-hint {
+            font-size: 0.85em;
+            color: #999;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Buscador de CEP</h1>
+        <p class="subtitle">Sistema de Consulta de Endereços</p>
+
+        <form id="cepForm">
+            <div class="form-group">
+                <label for="cep">CEP:</label>
+                <input 
+                    type="text" 
+                    id="cep" 
+                    name="cep" 
+                    placeholder="Digite o CEP (somente números)"
+                    maxlength="8"
+                    required
+                >
+                <div class="input-hint">Digite 8 dígitos sem traço ou ponto</div>
+            </div>
+
+            <button type="submit" id="submitBtn">Buscar Endereço</button>
+        </form>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Buscando endereço...</p>
+        </div>
+
+        <div class="result" id="result"></div>
+    </div>
+
+    <script>
+        const API_URL = 'https://buscador-cep-api.azurewebsites.net/enderecos/criar';
+
+        const form = document.getElementById('cepForm');
+        const cepInput = document.getElementById('cep');
+        const resultDiv = document.getElementById('result');
+        const loadingDiv = document.getElementById('loading');
+        const submitBtn = document.getElementById('submitBtn');
+
+        // Permitir apenas números no input
+        cepInput.addEventListener('input', (e) => {
+            e.target.value = e.target.value.replace(/\D/g, '');
+        });
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const cep = cepInput.value.trim();
+
+            // Validação
+            if (cep.length !== 8) {
+                showError('O CEP deve conter exatamente 8 dígitos!');
+                return;
+            }
+
+            // Mostrar loading
+            loadingDiv.classList.add('show');
+            resultDiv.classList.remove('show');
+            submitBtn.disabled = true;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ cep: cep })
+                });
+
+                if (!response.ok) {
+                    if (response.status === 400) {
+                        throw new Error('CEP inválido! Verifique o formato.');
+                    }
+                    throw new Error('Erro ao buscar o endereço. Tente novamente.');
+                }
+
+                const data = await response.json();
+                showResult(data);
+
+            } catch (error) {
+                showError(error.message || 'Erro ao conectar com o servidor. Verifique se a API está rodando.');
+            } finally {
+                loadingDiv.classList.remove('show');
+                submitBtn.disabled = false;
+            }
+        });
+
+        function showResult(data) {
+            resultDiv.className = 'result show';
+            resultDiv.innerHTML = `
+                <h3>Endereço Encontrado</h3>
+                <div class="result-item">
+                    <span class="result-label">CEP:</span>
+                    <span class="result-value">${data.cep}</span>
+                </div>
+                <div class="result-item">
+                    <span class="result-label">Logradouro:</span>
+                    <span class="result-value">${data.logradouro || 'Não informado'}</span>
+                </div>
+                <div class="result-item">
+                    <span class="result-label">Bairro:</span>
+                    <span class="result-value">${data.bairro || 'Não informado'}</span>
+                </div>
+                <div class="result-item">
+                    <span class="result-label">Cidade:</span>
+                    <span class="result-value">${data.localidade || 'Não informado'}</span>
+                </div>
+            `;
+        }
+
+        function showError(message) {
+            resultDiv.className = 'result show error';
+            resultDiv.innerHTML = `
+                <h3>Erro</h3>
+                <p>${message}</p>
+            `;
+        }
+    </script>
+</body>
+</html>
